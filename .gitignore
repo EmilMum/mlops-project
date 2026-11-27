@@ -221,3 +221,27 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ML project
+model.pkl
+*.joblib
+artifacts/
+
+# Local datasets
+data/
+
+# MLflow
+mlruns/
+mlflow.db
+
+# Additional secrets
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
