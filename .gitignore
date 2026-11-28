@@ -245,3 +245,6 @@ mlflow.db
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local credentials
+secretkeys.py
