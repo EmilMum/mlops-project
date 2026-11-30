@@ -1,0 +1,32 @@
+
+services:
+  train:
+    build:
+      context: .
+      dockerfile: Dockerfile.train
+    image: mlops-train
+    environment:
+      S3_ACCESS_KEY_ID: "${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID is not set}"
+      S3_SECRET_ACCESS_KEY: "${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY is not set}"
+    volumes:
+      - model-data:/models
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    image: mlops-api
+    environment:
+      MODEL_PATH: /models/model.pkl
+    volumes:
+      - model-data:/models:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      train:
+        condition: service_completed_successfully
+
+volumes:
+  model-data:
+    external: true
+    name: mlops-models
