@@ -1,37 +1,24 @@
-
 # London Rental Price Prediction
 
 ## Описание проекта
 
-Проект посвящён прогнозированию стоимости посуточной аренды жилья в Лондоне с использованием машинного обучения.
+Проект прогнозирует стоимость посуточной аренды жилья в Лондоне. Это задача регрессии: по характеристикам объявления (координаты, вместимость, число комнат, район, тип жилья, дата) модель предсказывает цену за ночь в фунтах стерлингов (GBP).
 
-В качестве модели используется ансамбль CatBoostRegressor. Обучение выполняется на данных из Yandex Object Storage (S3).
-
-Проект включает загрузку и подготовку данных, Feature Engineering, обучение модели, сохранение sklearn Pipeline и предоставление предсказаний через FastAPI.
+Модель — ансамбль из трёх CatBoostRegressor, упакованный вместе с предобработкой в единый `sklearn.Pipeline`. Данные читаются из Yandex Object Storage (S3). Проект включает чтение данных, Feature Engineering, обучение, сохранение Pipeline в `model.pkl` и API на FastAPI. Обучение и API запускаются в Docker через Docker Compose.
 
 ## Данные
 
-Источник данных: Yandex Object Storage.
+Источник: Yandex Object Storage (S3-совместимое хранилище).
 
 - Bucket: `mlops26-course-bucket`
 - Key: `prepared/listings.csv`
 - Endpoint: `https://storage.yandexcloud.net`
 
-Данные загружаются напрямую из S3 с помощью boto3.
+Данные читаются напрямую из S3 через boto3, ручное скачивание не требуется. В датасете 20 151 строка и 13 колонок (три снимка объявлений Лондона).
 
 ## Используемые технологии
 
-- Python 3.11
-- Pandas
-- NumPy
-- Scikit-learn
-- CatBoost
-- FastAPI
-- Pydantic
-- Uvicorn
-- Docker
-- Docker Compose
-- boto3
+Python 3.11+, Pandas, NumPy, scikit-learn, CatBoost, FastAPI, Pydantic, Uvicorn, boto3, Docker, Docker Compose.
 
 ## Структура проекта
 
@@ -39,133 +26,134 @@
 mlops-project/
 ├── ml/
 │   ├── __init__.py
-│   ├── data.py
-│   ├── features.py
-│   ├── metrics.py
-│   ├── model.py
-│   └── pipeline.py
+│   ├── data.py          # чтение из S3, подготовка, разбиение, обработка выбросов
+│   ├── features.py      # FeatureBuilder (генерация признаков)
+│   ├── metrics.py       # метрики
+│   ├── model.py         # LogCatBoostEnsemble
+│   └── pipeline.py      # сборка sklearn Pipeline
 ├── notebooks/
 │   ├── 01_training.ipynb
 │   └── 02_pipeline.ipynb
-├── train.py
-├── api.py
+├── train.py             # обучение и сохранение model.pkl
+├── api.py               # FastAPI-приложение
 ├── Dockerfile.train
 ├── Dockerfile.api
 ├── compose.yaml
 ├── requirements.txt
+├── requirements-notebooks.txt
+├── .env.example
 ├── .gitignore
 └── README.md
 ```
 
 ## Модель
 
-Используется ансамбль из трёх моделей CatBoostRegressor.
+Pipeline состоит из трёх шагов:
 
-Основные параметры:
-- Learning rate: 0.03
-- Depth: 6
-- L2 regularization: 10
-- Iterations: 2400
-- Random seeds: 42, 43, 44
+1. `FeatureBuilder` — расстояние до центра Лондона, ячейка координат, отношения вместимости к комнатам, флаги пропусков, тип здания (редкие типы объединяются в `Other`; частые типы определяются только по train).
+2. `ColumnTransformer` — числовые признаки проходят как есть (CatBoost работает с пропусками), в категориальных пропуски заменяются на `Unknown`.
+3. `LogCatBoostEnsemble` — три CatBoostRegressor с seed 42, 43, 44; обучаются на `log1p(price)`, прогноз возвращается в фунтах через `expm1`.
 
-Целевая переменная предварительно логарифмируется с помощью log1p. Итоговый прогноз возвращается в исходную шкалу стоимости.
+Параметры CatBoost: learning rate 0.03, depth 6, L2 regularization 10, 2400 деревьев.
+
+Разбиение train/test (80/20) делается по `listing_id`: одно объявление встречается в данных до трёх раз, поэтому разные снимки не попадают одновременно в train и test. Выбросы цены (квантили 0.5% и 99.5%) отсекаются только в train.
 
 ## Результаты
 
-На тестовой выборке после обучения:
+Метрики на тестовой выборке (3892 строки), получены в `02_pipeline.ipynb` и `train.py`:
 
-| Метрика | Значение |
-|---|---:|
-| MAE | 88.45 |
-| RMSE | 348.85 |
-| R² | 0.227 |
+| Выборка | MAE | MedAE | RMSE | R² |
+|---|---:|---:|---:|---:|
+| Все объявления | 88.445 | 36.303 | 348.851 | 0.227 |
+| Без экстремальных цен | 65.484 | 35.917 | 119.011 | 0.623 |
 
-Стоимость прогнозируется в фунтах стерлингов (GBP).
+Большой RMSE при небольшом MAE объясняется выбросами в цене: часть объявлений стоит в десятки тысяч фунтов. Для сравнения, baseline «медиана по району и типу жилья» на том же test даёт MAE 121.3, RMSE 384.4, R² 0.062 (см. `01_training.ipynb`).
 
 ## Настройка S3
 
-Для доступа к данным необходимо задать две переменные окружения:
+Ключи доступа не хранятся в коде, образах и репозитории — они передаются переменными окружения.
 
-- `S3_ACCESS_KEY_ID`
-- `S3_SECRET_ACCESS_KEY`
+| Переменная | Обязательная | По умолчанию |
+|---|---|---|
+| `S3_ACCESS_KEY_ID` | да | — |
+| `S3_SECRET_ACCESS_KEY` | да | — |
+| `S3_ENDPOINT_URL` | нет | `https://storage.yandexcloud.net` |
+| `S3_BUCKET` | нет | `mlops26-course-bucket` |
+| `S3_KEY` | нет | `prepared/listings.csv` |
 
-В PowerShell:
+**Вариант 1: файл `.env`.** Скопируйте `.env.example` в `.env` и впишите ключи. Docker Compose читает `.env` автоматически, а в Git он не попадает.
+
+**Вариант 2: переменные окружения.**
+
+PowerShell:
 
 ```powershell
 $env:S3_ACCESS_KEY_ID = Read-Host "S3_ACCESS_KEY_ID"
-```
-
-```powershell
 $secure = Read-Host "S3_SECRET_ACCESS_KEY" -AsSecureString
-```
-
-```powershell
 $env:S3_SECRET_ACCESS_KEY = [System.Net.NetworkCredential]::new("", $secure).Password
 ```
 
-Ключи доступа не хранятся в исходном коде и Docker-образах.
+Bash:
 
-## Запуск проекта через Docker Compose
-
-1. Установить Docker Desktop и запустить Docker Engine.
-
-2. Перейти в корневую директорию проекта.
-
-3. Задать переменные окружения S3 (см. раздел «Настройка S3»).
-
-4. Проверить конфигурацию:
-
-```powershell
-docker compose config -q
+```bash
+export S3_ACCESS_KEY_ID="..."
+export S3_SECRET_ACCESS_KEY="..."
 ```
 
-5. Собрать образы и запустить сервисы:
+## Запуск через Docker Compose
 
-```powershell
+1. Установите Docker Desktop и запустите Docker Engine.
+2. Перейдите в корневую директорию проекта.
+3. Задайте переменные S3 (см. раздел «Настройка S3»).
+4. Соберите образы и запустите сервисы:
+
+```bash
 docker compose up --build
 ```
 
-Docker Volume `mlops-models` создаётся автоматически.
+Сначала запускается сервис `train`: читает данные из S3, обучает модель и сохраняет `model.pkl` в Docker Volume `mlops-models` (создаётся автоматически), после чего завершается с кодом 0. Затем стартует сервис `api`, который загружает готовый Pipeline из того же volume (только чтение) и принимает запросы на `http://localhost:8000`. Обучение при старте API не выполняется.
 
-Сначала запускается сервис `train`, который загружает данные из S3, обучает модель и сохраняет `model.pkl` в Docker Volume.
-
-После успешного завершения обучения запускается сервис `api`, который загружает готовую модель и предоставляет HTTP API.
+Остановить сервисы: `docker compose down`. Чтобы удалить и сохранённую модель: `docker compose down -v`.
 
 ## API
-
-После запуска API доступен по адресу:
-
-`http://localhost:8000`
-
-Доступные эндпоинты:
 
 | Метод | Путь | Назначение |
 |---|---|---|
 | GET | `/health` | Проверка работы сервера |
 | GET | `/ready` | Проверка готовности модели |
 | GET | `/model` | Информация о модели |
-| POST | `/predict` | Получение прогноза стоимости |
+| POST | `/predict` | Прогноз стоимости |
 
-Интерактивная документация:
-
-`http://localhost:8000/docs`
+Интерактивная документация: `http://localhost:8000/docs`.
 
 ### Пример запроса
 
-```json
-{
-  "snapshot_date": "2026-09-17",
-  "latitude": 51.512862,
-  "longitude": -0.136727,
-  "accommodates": 2.0,
-  "bathrooms": 1.0,
-  "bedrooms": 1.0,
-  "beds": 1.0,
-  "minimum_nights": 2.0,
-  "neighbourhood_cleansed": "Westminster",
-  "property_type": "Entire home",
-  "room_type": "Entire home/apt"
-}
+curl:
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"snapshot_date":"2026-09-17","latitude":51.512862,"longitude":-0.136727,"accommodates":2.0,"bathrooms":1.0,"bedrooms":1.0,"beds":1.0,"minimum_nights":2.0,"neighbourhood_cleansed":"Westminster","property_type":"Entire home","room_type":"Entire home/apt"}'
+```
+
+PowerShell:
+
+```powershell
+$body = @{
+  snapshot_date = "2026-09-17"
+  latitude = 51.512862
+  longitude = -0.136727
+  accommodates = 2.0
+  bathrooms = 1.0
+  bedrooms = 1.0
+  beds = 1.0
+  minimum_nights = 2.0
+  neighbourhood_cleansed = "Westminster"
+  property_type = "Entire home"
+  room_type = "Entire home/apt"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Uri http://localhost:8000/predict -Method Post -ContentType "application/json" -Body $body
 ```
 
 ### Пример ответа
@@ -178,10 +166,22 @@ Docker Volume `mlops-models` создаётся автоматически.
 }
 ```
 
-## Хранение модели
+Поля `bathrooms`, `bedrooms`, `beds`, `minimum_nights`, `neighbourhood_cleansed`, `property_type`, `room_type` необязательны: пропуски обрабатываются Pipeline.
 
-Обученная модель сохраняется в Docker Volume `mlops-models`.
+## Ноутбуки
 
-Контейнер API использует тот же Volume в режиме только для чтения.
+- `notebooks/01_training.ipynb` — исследование данных, baseline, обучение CatBoost.
+- `notebooks/02_pipeline.ipynb` — sklearn Pipeline, сохранение в `model.pkl`, загрузка и предсказания без переобучения.
 
-Модель загружается один раз при запуске API. Повторное обучение при получении запросов не выполняется.
+Ноутбуки проверены в Google Colab: ключи берутся из Colab Secrets (`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`), а `02_pipeline.ipynb` сам клонирует репозиторий.
+
+[![Open 01 in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/EmilMum/mlops-project/blob/main/notebooks/01_training.ipynb)
+[![Open 02 in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/EmilMum/mlops-project/blob/main/notebooks/02_pipeline.ipynb)
+
+Локальный запуск (из корня проекта, переменные S3 заданы заранее):
+
+```bash
+python -m venv .venv
+pip install -r requirements-notebooks.txt
+jupyter notebook
+```
