@@ -111,25 +111,21 @@ $env:S3_SECRET_ACCESS_KEY = [System.Net.NetworkCredential]::new("", $secure).Pas
 
 2. Перейти в корневую директорию проекта.
 
-3. Создать Docker Volume:
+3. Задать переменные окружения S3 (см. раздел «Настройка S3»).
 
-```powershell
-docker volume create mlops-models
-```
-
-4. Задать переменные окружения S3.
-
-5. Проверить конфигурацию:
+4. Проверить конфигурацию:
 
 ```powershell
 docker compose config -q
 ```
 
-6. Собрать образы и запустить сервисы:
+5. Собрать образы и запустить сервисы:
 
 ```powershell
 docker compose up --build
 ```
+
+Docker Volume `mlops-models` создаётся автоматически.
 
 Сначала запускается сервис `train`, который загружает данные из S3, обучает модель и сохраняет `model.pkl` в Docker Volume.
 
