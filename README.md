@@ -18,7 +18,7 @@
 
 ## Используемые технологии
 
-Python 3.11+, Pandas, NumPy, scikit-learn, CatBoost, FastAPI, Pydantic, Uvicorn, boto3, Docker, Docker Compose, MLflow, pytest, HTTPX
+Python 3.11+, Pandas, NumPy, scikit-learn, CatBoost, FastAPI, Pydantic, Uvicorn, boto3, Docker, Docker Compose, MLflow, pytest, HTTPX, Streamlit, Plotly
 
 ## Структура проекта
 
@@ -27,6 +27,9 @@ mlops-project/
 ├── .github/
 │   └── workflows/
 │       └── tests.yml    # автоматический запуск тестов
+├── examples/
+│   ├── predictions_base.csv
+│   └── predictions_new.csv
 ├── ml/
 │   ├── __init__.py
 │   ├── data.py          # чтение из S3, подготовка, разбиение, обработка выбросов
@@ -38,6 +41,9 @@ mlops-project/
 │   ├── 01_training.ipynb
 │   ├── 02_pipeline.ipynb
 │   └── 03_mlflow.ipynb
+├── streamlit_app/
+│   ├── app.py           # сравнение предсказаний в Streamlit
+│   └── requirements.txt # зависимости приложения
 ├── tests/
 │   ├── conftest.py      # общие фикстуры для тестов
 │   ├── test_data.py     # тестирование загрузки и подготовки данных
@@ -273,3 +279,38 @@ Workflow описан в файле `.github/workflows/tests.yml` и запус�
 Тестирование выполняется в окружении Ubuntu без доступа к S3, запуска Docker-контейнеров, MLflow-сервера и полного обучения модели.
 
 [История запусков GitHub Actions](https://github.com/EmilMum/mlops-project/actions)
+
+## Анализ предсказаний в Streamlit
+
+Приложение сравнивает прогнозы стоимости аренды за ночь в Лондоне для базовой и новой выборок. Для запуска достаточно Python и двух CSV из репозитория. Доступ к S3, Docker и работающий API не требуются.
+
+### Локальный запуск
+
+Из корня репозитория выполните команды в отдельном виртуальном окружении Python 3.12.
+
+```bash
+python -m pip install -r streamlit_app/requirements.txt
+python -m streamlit run streamlit_app/app.py
+```
+
+Откройте [http://localhost:8501](http://localhost:8501). По умолчанию приложение читает файлы [predictions_base.csv](examples/predictions_base.csv) и [predictions_new.csv](examples/predictions_new.csv).
+
+### Сравнение выборок
+
+Для демонстрации 3 892 прогноза ансамбля CatBoost с 2 400 деревьями в каждой модели случайно разделены на две равные части по 1 946 строк (`seed=42`). Обе части получены из одной тестовой выборки, поэтому сравнение не показывает изменение цен во времени.
+
+Чтобы сравнить собственные данные, загрузите один или оба CSV на боковой панели. Каждый файл должен содержать столбец `predicted_price` с прогнозом цены за ночь в фунтах стерлингов. Например, файл может выглядеть так.
+
+```csv
+predicted_price
+125.43
+87.21
+156.78
+```
+
+Приложение пропускает пустые и нечисловые значения. Для каждой выборки оно показывает количество корректных прогнозов, среднее, стандартное отклонение, минимум, квартили, медиану и максимум.
+
+- Гистограмма показывает долю объектов в каждом ценовом интервале. Число интервалов можно менять ползунком.
+- Диаграмма размаха (boxplot) позволяет сравнить медианы, разброс цен и выбросы.
+
+Исходные прогнозы доступны в разделе «Посмотреть предсказания».

@@ -13,6 +13,8 @@ secretkeys*.py
 
 *.pkl
 *.csv
+!examples/predictions_base.csv
+!examples/predictions_new.csv
 
 .ipynb_checkpoints/
 .pytest_cache/
