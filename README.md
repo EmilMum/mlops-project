@@ -24,6 +24,9 @@ Python 3.11+, Pandas, NumPy, scikit-learn, CatBoost, FastAPI, Pydantic, Uvicorn,
 
 ```text
 mlops-project/
+├── .github/
+│   └── workflows/
+│       └── tests.yml    # автоматический запуск тестов
 ├── ml/
 │   ├── __init__.py
 │   ├── data.py          # чтение из S3, подготовка, разбиение, обработка выбросов
@@ -253,3 +256,20 @@ pytest
 ```
 
 Ожидаемый результат — успешное прохождение всех 6 тестов.
+
+## Непрерывная интеграция (CI)
+
+Для автоматического тестирования проекта используется GitHub Actions.
+
+Workflow описан в файле `.github/workflows/tests.yml` и запускается при каждом push и pull request.
+
+Этапы выполнения:
+
+1. Клонирование репозитория.
+2. Установка Python 3.11.
+3. Установка зависимостей из `requirements-test.txt`.
+4. Запуск всех тестов командой `pytest -v`.
+
+Тестирование выполняется в окружении Ubuntu без доступа к S3, запуска Docker-контейнеров, MLflow-сервера и полного обучения модели.
+
+[История запусков GitHub Actions](https://github.com/EmilMum/mlops-project/actions)
