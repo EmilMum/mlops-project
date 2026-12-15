@@ -18,7 +18,7 @@
 
 ## Используемые технологии
 
-Python 3.11+, Pandas, NumPy, scikit-learn, CatBoost, FastAPI, Pydantic, Uvicorn, boto3, Docker, Docker Compose.
+Python 3.11+, Pandas, NumPy, scikit-learn, CatBoost, FastAPI, Pydantic, Uvicorn, boto3, Docker, Docker Compose, MLflow
 
 ## Структура проекта
 
@@ -33,7 +33,8 @@ mlops-project/
 │   └── pipeline.py      # сборка sklearn Pipeline
 ├── notebooks/
 │   ├── 01_training.ipynb
-│   └── 02_pipeline.ipynb
+│   ├── 02_pipeline.ipynb
+│   └── 03_mlflow.ipynb
 ├── train.py             # обучение и сохранение model.pkl
 ├── api.py               # FastAPI-приложение
 ├── Dockerfile.train
@@ -185,3 +186,32 @@ python -m venv .venv
 pip install -r requirements-notebooks.txt
 jupyter notebook
 ```
+
+## Отслеживание экспериментов с помощью MLflow
+
+В ноутбуке `notebooks/03_mlflow.ipynb` реализовано отслеживание экспериментов с помощью MLflow.
+
+Для каждого запуска сохраняются:
+
+- гиперпараметры модели;
+- метрики на тестовой выборке (MAE, MedAE, RMSE, R², RMSLE, R²_log);
+- обученный sklearn Pipeline в формате `model.pkl`.
+
+Проведено два эксперимента с разным количеством деревьев в каждой модели ансамбля CatBoost. Остальные гиперпараметры зафиксированы.
+
+| Количество деревьев | MAE | MedAE | RMSE | R² | RMSLE | R²_log |
+|---:|---:|---:|---:|---:|---:|---:|
+| 300 | 90.790 | 37.127 | 353.694 | 0.206 | 0.437 | 0.687 |
+| 2400 | 88.445 | 36.303 | 348.851 | 0.227 | 0.427 | 0.700 |
+
+Модель с 2400 деревьями показала лучшие результаты по всем рассматриваемым метрикам. Средняя абсолютная ошибка снизилась на 2.58%.
+
+Результаты экспериментов сохраняются в локальной базе данных SQLite (`mlflow.db`), а артефакты — в директории `mlruns/`. Сравнение экспериментов выполняется с помощью `mlflow.search_runs()`. Запуск отдельного MLflow-сервера не требуется.
+
+### Запуск
+
+1. Откройте ноутбук в Google Colab.
+2. Добавьте `S3_ACCESS_KEY_ID` и `S3_SECRET_ACCESS_KEY` в Colab Secrets и предоставьте ноутбуку доступ к ним.
+3. Выполните все ячейки последовательно. Репозиторий клонируется и зависимости устанавливаются автоматически.
+
+[![Open 03 in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/EmilMum/mlops-project/blob/main/notebooks/03_mlflow.ipynb)
