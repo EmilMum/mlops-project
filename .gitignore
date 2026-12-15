@@ -19,6 +19,9 @@ secretkeys*.py
 .mypy_cache/
 .ruff_cache/
 mlruns/
+mlartifacts/
+mlflow.db
+mlflow.db-*
 
 .idea/
 .vscode/
