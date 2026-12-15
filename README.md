@@ -18,7 +18,7 @@
 
 ## Используемые технологии
 
-Python 3.11+, Pandas, NumPy, scikit-learn, CatBoost, FastAPI, Pydantic, Uvicorn, boto3, Docker, Docker Compose, MLflow
+Python 3.11+, Pandas, NumPy, scikit-learn, CatBoost, FastAPI, Pydantic, Uvicorn, boto3, Docker, Docker Compose, MLflow, pytest, HTTPX
 
 ## Структура проекта
 
@@ -35,6 +35,11 @@ mlops-project/
 │   ├── 01_training.ipynb
 │   ├── 02_pipeline.ipynb
 │   └── 03_mlflow.ipynb
+├── tests/
+│   ├── conftest.py      # общие фикстуры для тестов
+│   ├── test_data.py     # тестирование загрузки и подготовки данных
+│   ├── test_pipeline.py # тестирование Pipeline и сериализации
+│   └── test_api.py      # тестирование FastAPI
 ├── train.py             # обучение и сохранение model.pkl
 ├── api.py               # FastAPI-приложение
 ├── Dockerfile.train
@@ -42,6 +47,8 @@ mlops-project/
 ├── compose.yaml
 ├── requirements.txt
 ├── requirements-notebooks.txt
+├── requirements-test.txt
+├── pytest.ini           # конфигурация pytest
 ├── .env.example
 ├── .gitignore
 └── README.md
@@ -215,3 +222,34 @@ jupyter notebook
 3. Выполните все ячейки последовательно. Репозиторий клонируется и зависимости устанавливаются автоматически.
 
 [![Open 03 in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/EmilMum/mlops-project/blob/main/notebooks/03_mlflow.ipynb)
+
+## Тестирование
+
+Для автоматического тестирования проекта используется pytest.
+
+Реализовано 6 тестов:
+
+- `test_load_data` — проверка загрузки данных из S3 с использованием mock-объекта.
+- `test_prepare_data` — проверка удаления дубликатов, пропусков и некорректных значений цены.
+- `test_pipeline` — проверка преобразования признаков и количества предсказаний.
+- `test_save_load_pipeline` — проверка совпадения предсказаний до и после сериализации Pipeline.
+- `test_predict` — проверка корректного ответа POST /predict.
+- `test_invalid_input` — проверка обработки некорректных входных данных.
+
+Для тестирования используется искусственный датасет из 40 объектов и упрощённая модель CatBoost с тремя деревьями. Доступ к S3, полноценное обучение модели и запуск Docker-контейнеров не требуются.
+
+### Установка зависимостей
+
+```bash
+pip install -r requirements-test.txt
+```
+
+### Запуск тестов
+
+Из корневой директории проекта выполните команду:
+
+```bash
+pytest
+```
+
+Ожидаемый результат — успешное прохождение всех 6 тестов.
